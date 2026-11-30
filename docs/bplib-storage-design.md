@@ -30,7 +30,7 @@ The following indexes are used to search the two tables:
 The following sqlite pragmas are used:
 - journal_mode=WAL
 - foreign_keys=ON
-- synchronous=OFF
+- synchronous=`BPLIB_STOR_SQL_SYNCHRONOUS` (default 1, NORMAL; see `bplib_cfg.h`)
 - page_size=4096
 
 ## Bundle Ingress
