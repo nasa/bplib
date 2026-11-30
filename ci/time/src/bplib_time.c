@@ -33,6 +33,7 @@
 #include "bplib_fwp.h"
 
 #include <string.h>
+#include <pthread.h>
 
 
 /*
@@ -52,6 +53,8 @@ BPLib_Status_t BPLib_TIME_Init(void) {
 
     /* Clear memory */
     memset(&BPLib_TIME_GlobalData, 0, sizeof(BPLib_TIME_GlobalData_t));
+
+    pthread_mutex_init(&BPLib_TIME_GlobalData.Lock, NULL);
 
     /* Verify that all proxy callbacks have been already set */
     if (BPLib_FWP_ProxyCallbacks.BPA_TIMEP_GetMonotonicTime == NULL ||
@@ -122,13 +125,17 @@ int64_t BPLib_TIME_CalculateCorrelationFactor(void)
 /* Get current correlation factor */
 int64_t BPLib_TIME_GetCorrelationFactor(void)
 {
+    int64_t CF = 0;
+
     /* Get the current CF set by the Time maintenance activities */
     if (BPLib_TIME_GlobalData.InitState == BPLIB_TIME_INIT)
     {
-        return BPLib_TIME_GlobalData.CurrentCf;
+        pthread_mutex_lock(&BPLib_TIME_GlobalData.Lock);
+        CF = BPLib_TIME_GlobalData.CurrentCf;
+        pthread_mutex_unlock(&BPLib_TIME_GlobalData.Lock);
     }
 
-    return 0;
+    return CF;
 }
 
 /* Convert provided monotonic time to DTN time */
@@ -143,6 +150,8 @@ uint64_t BPLib_TIME_GetDtnTime(BPLib_TIME_MonotonicTime_t MonotonicTime)
         return DtnTime;
     }
 
+    pthread_mutex_lock(&BPLib_TIME_GlobalData.Lock);
+
     /* Use most recently calculated CF if looking for CF in current boot era */
     if (MonotonicTime.BootEra == BPLib_TIME_GlobalData.TimeData.CurrBootEra)
     {
@@ -153,6 +162,8 @@ uint64_t BPLib_TIME_GetDtnTime(BPLib_TIME_MonotonicTime_t MonotonicTime)
     {
         CF = BPLib_TIME_GetCfFromBuffer(MonotonicTime.BootEra);
     }
+
+    pthread_mutex_unlock(&BPLib_TIME_GlobalData.Lock);
 
     /* Check that the CF value is valid */
     if (CF != 0)
@@ -165,16 +176,25 @@ uint64_t BPLib_TIME_GetDtnTime(BPLib_TIME_MonotonicTime_t MonotonicTime)
 
 uint64_t BPLib_TIME_GetCurrentDtnTime(void)
 {
-    /* Return 0 if time has not been initialized or if the CF is 0 */
-    if (BPLib_TIME_GlobalData.InitState != BPLIB_TIME_INIT || 
-        BPLib_TIME_GlobalData.CurrentCf == 0)
+    int64_t CF;
+
+    /* Return 0 if time has not been initialized */
+    if (BPLib_TIME_GlobalData.InitState != BPLIB_TIME_INIT)
     {
         return 0;
     }
-    else
+
+    /* Read the CF once, so the value checked is the value used */
+    pthread_mutex_lock(&BPLib_TIME_GlobalData.Lock);
+    CF = BPLib_TIME_GlobalData.CurrentCf;
+    pthread_mutex_unlock(&BPLib_TIME_GlobalData.Lock);
+
+    if (CF == 0)
     {
-        return BPLib_FWP_ProxyCallbacks.BPA_TIMEP_GetMonotonicTime() + BPLib_TIME_GlobalData.CurrentCf;
+        return 0;
     }
+
+    return BPLib_FWP_ProxyCallbacks.BPA_TIMEP_GetMonotonicTime() + CF;
 }
 
 /* Get delta between two provided monotonic times */
@@ -198,8 +218,10 @@ BPLib_Status_t BPLib_TIME_GetTimeDelta(BPLib_TIME_MonotonicTime_t Time1,
     /* Convert to estimated DTN time if times are in different boot eras */
     else
     {
+        pthread_mutex_lock(&BPLib_TIME_GlobalData.Lock);
         EstDtnTime1 = BPLib_TIME_GetEstimatedDtnTime(Time1);
         EstDtnTime2 = BPLib_TIME_GetEstimatedDtnTime(Time2);
+        pthread_mutex_unlock(&BPLib_TIME_GlobalData.Lock);
 
         /* Return error if one or both times cannot be converted */
         if (EstDtnTime1 == 0 || EstDtnTime2 == 0)
@@ -234,15 +256,19 @@ BPLib_Status_t BPLib_TIME_MaintenanceActivities(void)
         CurrMonotonicTime = BPLib_FWP_ProxyCallbacks.BPA_TIMEP_GetMonotonicTime();
 
         /* Update CF and Last Valid DTN time in ring buffers */
+        pthread_mutex_lock(&BPLib_TIME_GlobalData.Lock);
         BPLib_TIME_SetCfInBuffer(NewCf, BootEra);
         BPLib_TIME_SetDtnTimeInBuffer((uint64_t) (CurrMonotonicTime + NewCf), BootEra);
+        pthread_mutex_unlock(&BPLib_TIME_GlobalData.Lock);
 
         /* Write new ring buffers to time data file */
         Status = BPLib_TIME_WriteTimeDataToFile();
     }
 
     /* Update CF in global data regardless of if it's valid or not */
+    pthread_mutex_lock(&BPLib_TIME_GlobalData.Lock);
     BPLib_TIME_GlobalData.CurrentCf = NewCf;
+    pthread_mutex_unlock(&BPLib_TIME_GlobalData.Lock);
 
     return Status;
 }

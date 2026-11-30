@@ -282,6 +282,53 @@ void Test_BPLib_TIME_GetDtnTime_Uninit(void)
     UtAssert_EQ(uint64_t, BPLib_TIME_GetDtnTime(MonotonicTime), ExpDtnTime);
 }
 
+/* Test that the current DTN time is the monotonic time plus the CF */
+void Test_BPLib_TIME_GetCurrentDtnTime_Nominal(void)
+{
+    BPLib_TIME_GlobalData.CurrentCf = 1000;
+    UT_SetDefaultReturnValue(UT_KEY(BPA_TIMEP_GetMonotonicTime), 500);
+
+    UtAssert_EQ(uint64_t, BPLib_TIME_GetCurrentDtnTime(), 1500);
+}
+
+/* Test that the current DTN time is 0 while the CF is 0 (no valid host clock) */
+void Test_BPLib_TIME_GetCurrentDtnTime_ZeroCf(void)
+{
+    BPLib_TIME_GlobalData.CurrentCf = 0;
+    UT_SetDefaultReturnValue(UT_KEY(BPA_TIMEP_GetMonotonicTime), 500);
+
+    UtAssert_EQ(uint64_t, BPLib_TIME_GetCurrentDtnTime(), 0);
+}
+
+/* Test that the current DTN time is 0 if time is uninitialized */
+void Test_BPLib_TIME_GetCurrentDtnTime_Uninit(void)
+{
+    BPLib_TIME_GlobalData.InitState = BPLIB_TIME_UNINIT;
+    BPLib_TIME_GlobalData.CurrentCf = 1000;
+
+    UtAssert_EQ(uint64_t, BPLib_TIME_GetCurrentDtnTime(), 0);
+}
+
+/* Sets the CF to 0 mid-call, as the maintenance task may */
+static void UT_BPA_TIMEP_GetMonotonicTime_CfToZero(void *UserObj, UT_EntryKey_t FuncKey,
+                                                   const UT_StubContext_t *Context)
+{
+    int64_t MonotonicTime = 500;
+
+    BPLib_TIME_GlobalData.CurrentCf = 0;
+    UT_Stub_SetReturnValue(FuncKey, MonotonicTime);
+}
+
+/* Test that the CF checked is the CF used, when it changes mid-call */
+void Test_BPLib_TIME_GetCurrentDtnTime_CfChangesDuringRead(void)
+{
+    BPLib_TIME_GlobalData.CurrentCf = 1000;
+    UT_SetHandlerFunction(UT_KEY(BPA_TIMEP_GetMonotonicTime), UT_BPA_TIMEP_GetMonotonicTime_CfToZero, NULL);
+
+    UtAssert_EQ(uint64_t, BPLib_TIME_GetCurrentDtnTime(), 1500);
+    UtAssert_STUB_COUNT(BPA_TIMEP_GetMonotonicTime, 1);
+}
+
 /* Test that an error is returned if time is uninitialized */
 void Test_BPLib_TIME_GetTimeDelta_Uninit(void)
 {
@@ -472,6 +519,10 @@ void TestBplibTime_Register(void)
     ADD_TEST(Test_BPLib_TIME_GetDtnTime_PastBootEra);
     ADD_TEST(Test_BPLib_TIME_GetDtnTime_ZeroCf);
     ADD_TEST(Test_BPLib_TIME_GetDtnTime_Uninit);
+    ADD_TEST(Test_BPLib_TIME_GetCurrentDtnTime_Nominal);
+    ADD_TEST(Test_BPLib_TIME_GetCurrentDtnTime_ZeroCf);
+    ADD_TEST(Test_BPLib_TIME_GetCurrentDtnTime_Uninit);
+    ADD_TEST(Test_BPLib_TIME_GetCurrentDtnTime_CfChangesDuringRead);
 
     ADD_TEST(Test_BPLib_TIME_GetTimeDelta_Uninit);
     ADD_TEST(Test_BPLib_TIME_GetTimeDelta_SameBootEra);
