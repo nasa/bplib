@@ -254,6 +254,24 @@ extern "C" {
 #define BPLIB_STOR_LOADBATCHSIZE 60000
 #endif
 
+/**
+ * \brief When the storage database is flushed to disk (SQLite's PRAGMA synchronous)
+ *
+ * The storage database runs in write-ahead-log (WAL) mode. The values are:
+ *   0 (OFF):    never flushes. Fastest, but a power loss or OS crash can corrupt the
+ *               database.
+ *   1 (NORMAL): flushes only at WAL checkpoints. The database stays consistent after a
+ *               power loss, but the most recent commits can be lost.
+ *   2 (FULL):   flushes at every commit, so every committed change survives a power loss.
+ *   3 (EXTRA):  the same as FULL in WAL mode.
+ *
+ * Custody of a bundle is accepted as soon as its store commit returns. Only FULL and EXTRA
+ * make that commit survive a power loss.
+**/
+#ifndef BPLIB_STOR_SQL_SYNCHRONOUS
+#define BPLIB_STOR_SQL_SYNCHRONOUS 1
+#endif
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

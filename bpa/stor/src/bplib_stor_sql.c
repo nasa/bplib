@@ -31,6 +31,10 @@
 #include <stdio.h>
 #include <pthread.h>
 
+#if (BPLIB_STOR_SQL_SYNCHRONOUS < 0) || (BPLIB_STOR_SQL_SYNCHRONOUS > 3)
+#error "BPLIB_STOR_SQL_SYNCHRONOUS must be 0 (OFF), 1 (NORMAL), 2 (FULL) or 3 (EXTRA)"
+#endif
+
 /* ======= */
 /* Globals */
 /* ======= */
@@ -158,6 +162,7 @@ SQL_Status_t BPLib_SQL_InitDb(const char* DbName, sqlite3** ActiveDbPtr)
     sqlite3*      ActiveDb;
     uint8_t       ForeignKeysEnabled;
     sqlite3_stmt* ForeignKeyCheckStmt;
+    char          SynchronousSQL[32];
 
     SQLStatus = sqlite3_open(DbName, ActiveDbPtr);
     if (SQLStatus != SQLITE_OK)
@@ -181,8 +186,10 @@ SQL_Status_t BPLib_SQL_InitDb(const char* DbName, sqlite3** ActiveDbPtr)
         return SQLStatus;
     }
 
-    /* Disable synchronization */
-    SQLStatus = sqlite3_exec(ActiveDb, "PRAGMA synchronous=OFF;", 0, 0, NULL);
+    /* Set when the database is flushed to disk, see BPLIB_STOR_SQL_SYNCHRONOUS */
+    snprintf(SynchronousSQL, sizeof(SynchronousSQL), "PRAGMA synchronous=%d;",
+             (int) BPLIB_STOR_SQL_SYNCHRONOUS);
+    SQLStatus = sqlite3_exec(ActiveDb, SynchronousSQL, 0, 0, NULL);
     if (SQLStatus != SQLITE_OK)
     {
         return SQLStatus;
