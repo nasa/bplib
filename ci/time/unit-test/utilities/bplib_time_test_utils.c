@@ -56,6 +56,7 @@ void BPLib_TIME_Test_Setup(void)
 
     /* Clear global data */
     memset(&BPLib_TIME_GlobalData, 0, sizeof(BPLib_TIME_GlobalData));
+    pthread_mutex_init(&BPLib_TIME_GlobalData.Lock, NULL);
 
     /* Set default initialization state */
     BPLib_TIME_GlobalData.InitState = BPLIB_TIME_INIT;

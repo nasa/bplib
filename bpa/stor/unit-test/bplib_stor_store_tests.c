@@ -23,6 +23,26 @@
  */
 #include "bplib_stor_test_utils.h"
 
+/* Expiration time stored for the last bundle, or -1 */
+static int64_t BPLib_STOR_Test_LastActionTimestamp(void)
+{
+    sqlite3_stmt *Stmt;
+    int64_t       Timestamp = -1;
+
+    if (sqlite3_prepare_v2(BplibInst.BundleStorage.db,
+                           "SELECT action_timestamp FROM bundle_data ORDER BY rowid DESC LIMIT 1;",
+                           -1, &Stmt, NULL) == SQLITE_OK)
+    {
+        if (sqlite3_step(Stmt) == SQLITE_ROW)
+        {
+            Timestamp = sqlite3_column_int64(Stmt, 0);
+        }
+        sqlite3_finalize(Stmt);
+    }
+
+    return Timestamp;
+}
+
 /*******************************************************************************
 ** FlushPending Tests
 */
@@ -261,7 +281,6 @@ void Test_BPLib_SQL_StoreMetadata_ValidCreateTimeValidDtnTime(void)
 
     /* Feed values to functions that will determine expiration time */
     UT_SetDeferredRetcode(UT_KEY(BPLib_TIME_GetCurrentDtnTime), 1, CurrDtnTime);
-    UT_SetDeferredRetcode(UT_KEY(BPLib_TIME_GetCurrentDtnTime), 1, CurrDtnTime);
     UT_SetDeferredRetcode(UT_KEY(BPLib_TIME_GetMonotonicTime), 1, MonoTime);
 
     /* Run the function under test */
@@ -271,8 +290,42 @@ void Test_BPLib_SQL_StoreMetadata_ValidCreateTimeValidDtnTime(void)
     UtAssert_EQ(BPLib_Status_t, Status, BPLIB_SUCCESS);
 
     /* Show that the correct branch was tested */
-    UtAssert_STUB_COUNT(BPLib_TIME_GetCurrentDtnTime, 2);
+    UtAssert_STUB_COUNT(BPLib_TIME_GetCurrentDtnTime, 1);
     UtAssert_STUB_COUNT(BPLib_TIME_GetMonotonicTime, 2);
+    UtAssert_EQ(int64_t, BPLib_STOR_Test_LastActionTimestamp(),
+                MonoTime + (int64_t) Bundle.blocks.PrimaryBlock.Lifetime);
+
+    /* Free memory used for bundle */
+    BPLib_STOR_Test_FreeTestBundle(&Bundle);
+}
+
+/* Test that the DTN time checked is the DTN time used, when it becomes 0 */
+void Test_BPLib_SQL_StoreMetadata_DtnTimeLostAfterCheck(void)
+{
+    BPLib_Bundle_t Bundle;
+    uint64_t       CurrDtnTime;
+    int64_t        MonoTime;
+    BPLib_Status_t Status;
+
+    /* Initialize values needed for testing */
+    BPLib_STOR_Test_CreateTestBundle(&Bundle, 0);
+    CurrDtnTime                             = Bundle.blocks.PrimaryBlock.Timestamp.CreateTime;
+    MonoTime                                = 0;
+    BplibInst.BundleStorage.InsertBatchSize = 1;
+    BplibInst.BundleStorage.InsertBatch[0]  = &Bundle;
+
+    /* Valid on the first read, 0 on a second */
+    UT_SetDeferredRetcode(UT_KEY(BPLib_TIME_GetCurrentDtnTime), 1, CurrDtnTime);
+    UT_SetDeferredRetcode(UT_KEY(BPLib_TIME_GetCurrentDtnTime), 1, 0);
+    UT_SetDeferredRetcode(UT_KEY(BPLib_TIME_GetMonotonicTime), 1, MonoTime);
+
+    /* Run the function under test */
+    Status = BPLib_STOR_FlushPending(&BplibInst);
+
+    UtAssert_EQ(BPLib_Status_t, Status, BPLIB_SUCCESS);
+    UtAssert_STUB_COUNT(BPLib_TIME_GetCurrentDtnTime, 1);
+    UtAssert_EQ(int64_t, BPLib_STOR_Test_LastActionTimestamp(),
+                MonoTime + (int64_t) Bundle.blocks.PrimaryBlock.Lifetime);
 
     /* Free memory used for bundle */
     BPLib_STOR_Test_FreeTestBundle(&Bundle);
@@ -354,6 +407,7 @@ void TestBplib_STOR_Store_Register(void)
     ADD_TEST(Test_BPLib_STOR_StoreBundle_Duplicates);
 #endif
     ADD_TEST(Test_BPLib_SQL_StoreMetadata_ValidCreateTimeValidDtnTime);
+    ADD_TEST(Test_BPLib_SQL_StoreMetadata_DtnTimeLostAfterCheck);
     ADD_TEST(Test_BPLib_SQL_StoreMetadata_ValidCreateTimeInvalidDtnTime);
     ADD_TEST(Test_BPLib_SQL_StoreMetadata_InvalidCreateTime);
 }

@@ -35,6 +35,8 @@
 #include "bplib_fwp.h"
 #include "osapi.h"
 
+#include <pthread.h>
+
 
 /*
 ** Macro Definitions
@@ -92,6 +94,7 @@ typedef struct
     osal_id_t FileHandle;               /**< \brief OSAL handle for time data file */
     BPLib_TIME_InitState_t InitState;   /**< \brief Initialization state of TIME */
     BPLib_TIME_FileData_t TimeData;     /**< \brief Local copy of time file data */
+    pthread_mutex_t Lock;               /**< \brief Guards CurrentCf and TimeData; only maintenance writes them */
 } BPLib_TIME_GlobalData_t;
 
 

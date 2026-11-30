@@ -91,6 +91,7 @@ SQL_Status_t BPLib_SQL_StoreMetadata(BPLib_Bundle_t* Bundle, BPLib_BundleCache_t
     uint64_t             MonoTimeRemaining;
     uint16_t             ExtensionBlockIdx;
     uint64_t             EffectiveLifetime;
+    uint64_t             CurrDtnTime;
 
     PrimaryBlock   = &(Bundle->blocks.PrimaryBlock);
     ExpirationTime = 0;
@@ -119,9 +120,10 @@ SQL_Status_t BPLib_SQL_StoreMetadata(BPLib_Bundle_t* Bundle, BPLib_BundleCache_t
         
         if (PrimaryBlock->Timestamp.CreateTime != 0)
         { /* Bundle has a valid creation time */
-            if (BPLib_TIME_GetCurrentDtnTime() != 0)
+            CurrDtnTime = BPLib_TIME_GetCurrentDtnTime();
+            if (CurrDtnTime != 0)
             { /* DTN time is valid */
-                MonoTimeAge       = BPLib_TIME_GetCurrentDtnTime() - PrimaryBlock->Timestamp.CreateTime;
+                MonoTimeAge       = CurrDtnTime - PrimaryBlock->Timestamp.CreateTime;
                 MonoTimeRemaining = EffectiveLifetime - MonoTimeAge;
                 ExpirationTime    = BPLib_TIME_GetMonotonicTime()  + MonoTimeRemaining;
             }

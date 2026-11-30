@@ -131,7 +131,6 @@ void BPLib_STOR_Test_SetupOneBundleStored(void)
     ** TestBundle.blocks.PrimaryBlock.Lifetime milliseconds
     */
     UT_SetDeferredRetcode(UT_KEY(BPLib_TIME_GetCurrentDtnTime), 1, TestBundle.blocks.PrimaryBlock.Timestamp.CreateTime);
-    UT_SetDeferredRetcode(UT_KEY(BPLib_TIME_GetCurrentDtnTime), 1, TestBundle.blocks.PrimaryBlock.Timestamp.CreateTime);
     UT_SetDeferredRetcode(UT_KEY(BPLib_TIME_GetMonotonicTime), 1, TestBundle.blocks.PrimaryBlock.Timestamp.CreateTime);
     BPLib_STOR_StoreBundle(&BplibInst, &TestBundle);
 
