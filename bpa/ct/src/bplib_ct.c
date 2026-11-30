@@ -422,8 +422,6 @@ BPLib_Status_t BPLib_CT_ProcessCcs(BPLib_Instance_t *Inst, BPLib_CT_Deserialized
         }
     }
 
-    pthread_mutex_unlock(&Inst->Ct.Lock);
-
     return Status;
 }
 

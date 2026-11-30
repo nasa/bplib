@@ -26,6 +26,9 @@
 #include "bplib_arp.h"
 #include "bplib_nc.h"
 
+#include <errno.h>
+#include <pthread.h>
+
 /* 
  * Global Data
  */
@@ -507,6 +510,27 @@ void Test_BPLib_CT_ProcessCcs_BufErr(void)
     UtAssert_INT32_EQ(BPLib_CT_ProcessCcs(&BplibInst, &Ccs), BPLIB_BUF_LEN_ERROR);
 }
 
+/* Test that BPLib_CT_ProcessCcs does not release a CT lock another task holds */
+void Test_BPLib_CT_ProcessCcs_LeavesLockHeld(void)
+{
+    BPLib_CT_DeserializedCcs_t Ccs;
+
+    memset(&Ccs, 0, sizeof(Ccs));
+    pthread_mutex_lock(&BplibInst.Ct.Lock);
+
+    /* Nothing to process */
+    UtAssert_INT32_EQ(BPLib_CT_ProcessCcs(&BplibInst, &Ccs), BPLIB_SUCCESS);
+    UtAssert_INT32_EQ(pthread_mutex_trylock(&BplibInst.Ct.Lock), EBUSY);
+
+    /* A collection rejected before it is processed */
+    Ccs.NumBundleSeqCollections = 1;
+    Ccs.BundleSeqCollections[0].SeqRangeLen = BPLIB_CT_MAX_SEQ_RANGE_LEN + 1;
+    UtAssert_INT32_EQ(BPLib_CT_ProcessCcs(&BplibInst, &Ccs), BPLIB_BUF_LEN_ERROR);
+    UtAssert_INT32_EQ(pthread_mutex_trylock(&BplibInst.Ct.Lock), EBUSY);
+
+    pthread_mutex_unlock(&BplibInst.Ct.Lock);
+}
+
 void Test_BPLib_CT_SignalCustody_Accept(void)
 {
     BPLib_Bundle_t Bundle;
@@ -770,6 +794,7 @@ void TestBplibCt_Register(void)
     ADD_TEST(Test_BPLib_CT_ProcessCcs_Nominal);
     ADD_TEST(Test_BPLib_CT_ProcessCcs_Null);
     ADD_TEST(Test_BPLib_CT_ProcessCcs_BufErr);
+    ADD_TEST(Test_BPLib_CT_ProcessCcs_LeavesLockHeld);
     ADD_TEST(Test_BPLib_CT_ProcessCcs_EdgeCase);
     ADD_TEST(Test_BPLib_CT_ProcessCcs_UnknownBundle);
 
