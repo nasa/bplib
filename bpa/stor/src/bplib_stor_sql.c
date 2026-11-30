@@ -282,6 +282,9 @@ BPLib_Status_t BPLib_SQL_Init(BPLib_Instance_t* Inst, const char* DbName)
 
     if (SQLStatus != SQLITE_OK)
     {
+        sqlite3_close_v2(Inst->BundleStorage.db);
+        Inst->BundleStorage.db = NULL;
+
         Status = BPLIB_STOR_SQL_INIT_ERR;
     }
 
