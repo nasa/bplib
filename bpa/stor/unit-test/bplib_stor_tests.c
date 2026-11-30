@@ -57,6 +57,24 @@ void Test_BPLib_STOR_Destroy(void)
     BPLib_STOR_Destroy(NULL);
 }
 
+/* Test that Destroy closes the database, freeing all sqlite memory it used */
+void Test_BPLib_STOR_Destroy_ClosesDb(void)
+{
+    sqlite3_int64 MemBefore;
+
+    BPLib_STOR_Destroy(&BplibInst);
+    MemBefore = sqlite3_memory_used();
+
+    UtAssert_INT32_EQ(BPLib_STOR_Init(&BplibInst), BPLIB_SUCCESS);
+    BPLib_STOR_Destroy(&BplibInst);
+
+    UtAssert_NULL(BplibInst.BundleStorage.db);
+    UtAssert_EQ(int64_t, sqlite3_memory_used(), MemBefore);
+
+    /* For the teardown */
+    BPLib_STOR_Init(&BplibInst);
+}
+
 /* Test Table Validation returns SUCCESS in Nominal case */
 void Test_BPLib_STOR_StorageTblValidateFunc_Nominal(void)
 {
@@ -335,6 +353,7 @@ void TestBplib_STOR_Register(void)
    ADD_TEST(Test_BPLib_STOR_Init);
    ADD_TEST(Test_BPLib_STOR_Init);
    ADD_TEST(Test_BPLib_STOR_Destroy);
+   ADD_TEST(Test_BPLib_STOR_Destroy_ClosesDb);
    ADD_TEST_ONE_BUNDLE(Test_BPLib_STOR_InitStoredCount);
 
    ADD_TEST(Test_BPLib_STOR_StorageTblValidateFunc_Nominal);

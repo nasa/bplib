@@ -251,6 +251,9 @@ void BPLib_STOR_Destroy(BPLib_Instance_t* Inst)
         return;
     }
 
+    sqlite3_close_v2(Inst->BundleStorage.db);
+    Inst->BundleStorage.db = NULL;
+
     pthread_mutex_destroy(&Inst->BundleStorage.lock);
 }
 
